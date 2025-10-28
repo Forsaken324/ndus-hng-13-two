@@ -1,11 +1,11 @@
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, HTTPException, Query, status
 from fastapi.responses import JSONResponse, FileResponse
 from deps import SessionDep
 import requests
 from requests import RequestException
 
 from contextlib import asynccontextmanager
-from sqlmodel import SQLModel, select, func
+from sqlmodel import SQLModel, select, func, asc, desc
 from db import engine
 from lib.validate_fields import validate_core_fields
 from lib.helpers import draw_picture
@@ -162,19 +162,40 @@ async def refresh_countries(session: SessionDep):
     )
 
 @app.get('/countries', response_model=list[Country])
-async def get_countries(session: SessionDep, region: str | None = None, currency: str | None = None, sort: str | None = None):
+async def get_countries(session: SessionDep, region: str | None = None, currency: str | None = None, sort: str | None = Query(None, description='Format: Field or field_direction')):
+    allowed_sort_fields = {
+        'name': Country.name,
+        'population': Country.population,
+        'gdp': Country.estimated_gdp,
+        'exchange_rate': Country.exchange_rate
+    }
+    query = select(Country)
     if region:
-        response = session.exec(select(Country).where(Country.region == region)).all()
-        return response
+        query = query.where(func.lower(Country.region) == region.lower())
+    
     if currency:
-        response = session.exec(select(Country).where(Country.currency_code == currency)).all()
-        return response
+        query = query.where(func.lower(Country.currency_code) == currency.lower())
+    
     if sort:
-        response = session.exec(select(Country).order_by(sort)).all()
-        return response
+        parts = sort.split('_')
+        field = parts[0]
+        direction = parts[1] if len(parts) > 1 else 'asc'
+        
+        if field not in allowed_sort_fields:
+            raise HTTPException(
+                status_code=400,
+                detail=f'Invalid sort field "{field}". Allowed: {list(allowed_sort_fields.keys())}'
+            )
+        
+        column = allowed_sort_fields[field]
 
-    response = session.exec(select(Country)).all()
-    return response
+        if direction.lower() == 'desc':
+            query = query.order_by(desc(column))
+        else:
+            query = query.order_by(asc(column))
+
+    result = session.exec(query).all()
+    return result   
 
 @app.get('/countries/{name}', response_model=Country)
 async def get_single_country(session: SessionDep, name: str):
@@ -200,6 +221,11 @@ async def delete_country(session: SessionDep, name: str):
             }
         )
     session.delete(country)
+
+    app_store = session.exec(select(AppStore).where(AppStore.id == 1)).one()
+    app_store.total_countries = int(app_store.total_countries) - 1
+    session.add(app_store)
+    
     session.commit()
 
     return JSONResponse(
@@ -220,8 +246,7 @@ async def retrieve_status(session: SessionDep):
         )
     
     formated_date = app_data.last_refreshed_at.isoformat().replace('+00:00', 'Z') # type: ignore
-    with open('output.txt', 'w') as fp:
-        fp.write(app_data.last_refreshed_at.isoformat())
+
     response = {
         'total_countries': app_data.total_countries,
         'last_refreshed_at': formated_date
