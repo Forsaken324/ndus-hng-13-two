@@ -6,6 +6,7 @@ import os
 load_dotenv()
 
 DATABASE_URL = os.getenv('DATABASE_URL')
+print(DATABASE_URL)
 
 if not DATABASE_URL:
     raise Exception('Database url string not found')
