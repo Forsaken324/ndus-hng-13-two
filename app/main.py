@@ -1,5 +1,6 @@
 from fastapi import FastAPI, HTTPException, Query, status
 from fastapi.responses import JSONResponse, FileResponse
+from fastapi.encoders import jsonable_encoder
 from deps import SessionDep
 import requests
 from requests import RequestException
@@ -16,20 +17,27 @@ import random
 from datetime import datetime, timezone
 
 import os
-
+import json
 
 def initialize_db():
     SQLModel.metadata.create_all(engine)
+
+def dt_encoder(dt: datetime):
+    return dt.isoformat() + 'Z'
 
 @asynccontextmanager
 async def lifeSpan(app: FastAPI):
     initialize_db()
     yield
 
+json.JSONEncoder.default = dt_encoder # type: ignore
+
 app = FastAPI(
     title='Country API',
     lifespan=lifeSpan
 )
+
+
 
 @app.post('/countries/refresh')
 async def refresh_countries(session: SessionDep):
@@ -245,7 +253,7 @@ async def retrieve_status(session: SessionDep):
             }
         )
     
-    formated_date = app_data.last_refreshed_at.isoformat().replace('+00:00', 'Z') # type: ignore
+    formated_date = app_data.last_refreshed_at.isoformat() + 'Z'
 
     response = {
         'total_countries': app_data.total_countries,

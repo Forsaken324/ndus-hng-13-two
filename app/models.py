@@ -16,7 +16,7 @@ class Country(SQLModel, table=True):
     exchange_rate: float | None = Field(default=None)
     estimated_gdp: float | None = Field(default=None)
     flag_url: str | None = None
-    last_refreshed_at: datetime = Field(sa_column=Column(DATETIME(fsp=6))) # the fsp is native to mysql so it needs is special data.
+    last_refreshed_at: datetime = Field(sa_column=Column(DATETIME(fsp=6, timezone=True))) # the fsp is native to mysql so it needs is special data.
 
 class Currency(SQLModel):
     code: str
@@ -36,4 +36,4 @@ class CountryIn(SQLModel):
 class AppStore(SQLModel, table=True):
     id: int = Field(primary_key=True)
     total_countries: int 
-    last_refreshed_at: datetime = Field(sa_column=Column(DATETIME(fsp=6)))
+    last_refreshed_at: datetime = Field(sa_column=Column(DATETIME(fsp=6, timezone=True)))
